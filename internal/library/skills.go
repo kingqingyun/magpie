@@ -204,8 +204,9 @@ func skillDir(name string) string { return filepath.Join(skillsDir(), name) }
 
 // meta is what a SKILL.md says of itself in its front matter.
 type meta struct {
-	Name        string `yaml:"name" json:"name"`
-	Description string `yaml:"description" json:"description"`
+	Name             string `yaml:"name" json:"name"`
+	Description      string `yaml:"description" json:"description"`
+	FrontmatterError string `yaml:"-" json:"-"`
 	// Manual is its disable-model-invocation: Claude Code runs it only
 	// when the user types /name, never on the model's own (sunset3279 on
 	// Discord). False when the front matter doesn't parse, or the value
@@ -232,7 +233,13 @@ func parseMeta(b []byte) meta {
 	s := strings.ReplaceAll(string(b), "\r\n", "\n")
 	if rest, ok := strings.CutPrefix(s, "---\n"); ok {
 		if front, _, ok := strings.Cut(rest, "\n---"); ok {
-			_ = yaml.Unmarshal([]byte(front), &m)
+			// a front matter that isn't YAML says nothing of itself
+			// (#7988); a value of the wrong type leaves the rest read, as
+			// before (Manual: a disable-model-invocation that isn't a bool)
+			var te *yaml.TypeError
+			if err := yaml.Unmarshal([]byte(front), &m); err != nil && !errors.As(err, &te) {
+				m = meta{FrontmatterError: err.Error()}
+			}
 		}
 	}
 	m.Name, m.Description = strings.TrimSpace(m.Name), strings.Join(strings.Fields(m.Description), " ")
@@ -423,18 +430,12 @@ func oldPath(p, name string) string {
 }
 
 // dropOld removes, best effort, the old copies of a skill earlier swaps
-// moved aside beside p but couldn't remove.
+// moved aside beside p but couldn't remove. It reads the whole folder:
+// a sync goes through l.dropOld, which reads it once.
 func dropOld(p, name string) {
-	es, err := os.ReadDir(filepath.Dir(p))
-	if err != nil {
-		return
-	}
-	pre := oldPrefix(name)
-	for _, e := range es {
-		n := e.Name()
-		if n == pre || (strings.HasPrefix(n, pre+"-") && isDigits(n[len(pre)+1:])) {
-			os.RemoveAll(filepath.Join(filepath.Dir(p), n))
-		}
+	dir := filepath.Dir(p)
+	for _, n := range oldCopies(dir)[name] {
+		os.RemoveAll(filepath.Join(dir, n))
 	}
 }
 
@@ -686,6 +687,11 @@ func readSharedOwn() sharedOwn {
 // folder finds by the library skill's name (or the name its SKILL.md
 // gives), and whether it holds the library's very files. "" when none.
 func (o sharedOwn) rival(name string) (p string, same bool) {
+	// none of the user's own there: nothing to read of the library's
+	// skill, which a sync did for each skill and agent (gandli on X)
+	if len(o) == 0 {
+		return "", false
+	}
 	lib := skillDir(name)
 	if _, err := os.Stat(lib); err != nil {
 		return "", false
@@ -764,6 +770,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 	// whether the library's own skill s reaches the agent through
 	// ~/.agents/skills: kept there, put there by the setting, or magpie's
 	// link there for the agent whose folder it is
+	keptShared := map[string]bool{}
 	fromShared := func(s *Skill) bool {
 		if s == nil || !t.readsSharedDir() || isShared {
 			return false
@@ -774,8 +781,15 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 			return false
 		}
 		// the library's skill is kept in the shared folder itself (brought
-		// in from there): every agent reading it has it, ticked or not (#595)
-		if sharedHas(s.Name) || l.inSharedHere(s) {
+		// in from there): every agent reading it has it, ticked or not
+		// (#595). Looked up once a skill here: this is asked two or
+		// three times for each (gandli on X)
+		kept, ok := keptShared[s.Name]
+		if !ok {
+			kept = sharedHas(s.Name) || l.inSharedHere(s)
+			keptShared[s.Name] = kept
+		}
+		if kept {
 			return true
 		}
 		p := filepath.Join(sharedSkillsDir(), s.Name)
@@ -851,7 +865,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 			mine = append(mine, name)
 			continue
 		}
-		dropOld(p, name)
+		l.dropOld(p, name)
 		res.changed(id)
 	}
 	for _, s := range l.Skills {
@@ -923,7 +937,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 			mine = append(mine, s.Name)
 			// an old copy a previous swap couldn't remove is tried again
 			if ours(p, s.Name) {
-				dropOld(p, s.Name)
+				l.dropOld(p, s.Name)
 			}
 			// magpie's copy in an agent given links now is a link again
 			// (#896), unless no link can be made here (Windows without the
@@ -1032,7 +1046,7 @@ func (l *Library) sweepShared(all []*Target, res *Result) {
 			res.fail("agents", "skill:"+name, err)
 			continue
 		}
-		dropOld(p, name)
+		l.dropOld(p, name)
 	}
 }
 
@@ -1041,10 +1055,12 @@ func (l *Library) sweepShared(all []*Target, res *Result) {
 // Candidate is a skill found where the user pointed: in a repository, or
 // in a folder.
 type Candidate struct {
-	Path        string `json:"path"` // in the repository or the folder; "" for its root
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Have        bool   `json:"have"` // the library has this skill (from here, or the very same files)
+	Path             string `json:"path"`                  // in the repository or the folder; "" for its root
+	Name             string `json:"name"`                  // the name the library can install as
+	DisplayName      string `json:"displayName,omitempty"` // the folder's literal name when metadata is unreadable
+	Description      string `json:"description"`
+	FrontmatterError string `json:"frontmatterError,omitempty"`
+	Have             bool   `json:"have"` // the library has this skill (from here, or the very same files)
 	// As is the name the library has it by, or would add it by, when
 	// that isn't Name: another skill from elsewhere has that name
 	As string `json:"as,omitempty"`
@@ -1358,7 +1374,11 @@ func candidates(root, sub, top string) []Candidate {
 			if rel == "." {
 				rel, folder = "", top
 			}
-			out = append(out, Candidate{Path: filepath.ToSlash(rel), Name: nameFor(folder, m), Description: m.Description})
+			c := Candidate{Path: filepath.ToSlash(rel), Name: nameFor(folder, m), Description: m.Description, FrontmatterError: m.FrontmatterError}
+			if m.FrontmatterError != "" {
+				c.DisplayName = folder
+			}
+			out = append(out, c)
 			if skillsBeside(dir) < 2 {
 				return
 			}
@@ -2592,10 +2612,11 @@ func sharing(t *Target) []string {
 
 // FoundSkill is a skill an agent has that the library doesn't.
 type FoundSkill struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Agents      []string `json:"agents"`           // the agents that have this very folder
-	Others      []string `json:"others,omitempty"` // agents with another by that name
+	Name             string   `json:"name"`
+	Description      string   `json:"description"`
+	FrontmatterError string   `json:"frontmatterError,omitempty"`
+	Agents           []string `json:"agents"`           // the agents that have this very folder
+	Others           []string `json:"others,omitempty"` // agents with another by that name
 	// Copies are the agents with another folder by that name holding the
 	// very same files (CC Switch copies a skill into each agent): brought
 	// in, they get the library's in its place
@@ -2661,7 +2682,7 @@ func foundSkills(l *Library) []FoundSkill {
 			r := realDir(p)
 			switch {
 			case f == nil:
-				f = &FoundSkill{Name: name, Description: m.Description, Manual: m.Manual, Agents: []string{}, real: r, at: p}
+				f = &FoundSkill{Name: name, Description: m.Description, FrontmatterError: m.FrontmatterError, Manual: m.Manual, Agents: []string{}, real: r, at: p}
 				switch {
 				case pl.lib:
 					f.Library = p

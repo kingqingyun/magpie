@@ -3,6 +3,7 @@ package tuidrive
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -78,5 +79,36 @@ func TestReadPastEAGAIN(t *testing.T) {
 	}
 	if got := string(s.screen); got != "Welcome" {
 		t.Fatalf("screen %q, want what was drawn after the EAGAIN", got)
+	}
+}
+
+// A screen with nothing on it but a box's lines says them, as drawn: it
+// is not one where nothing was drawn. One with nothing says so.
+func TestLastScreenOfLinesAlone(t *testing.T) {
+	if got := New().LastScreen(); got != "nothing on its screen (0 bytes read)" {
+		t.Fatalf("nothing drawn: %q", got)
+	}
+	s := New()
+	s.Feed([]byte("\x1b[38;2;136;136;136m" + strings.Repeat("─", 200) + "\r\n╭──╮\r\n╰──╯"))
+	if got := s.LastScreen(); !strings.HasSuffix(got, "─ ╭──╮ ╰──╯") || len(got) > 600 {
+		t.Fatalf("lines alone: %q", got)
+	}
+	if rows := s.Rows(); len(rows) != 0 {
+		t.Fatalf("rows of lines alone: %q", rows)
+	}
+}
+
+// Screen keeps a row as it was drawn, box and spacing, for a person to
+// read (#8075), and leaves out the blank rows under it.
+func TestScreenAsDrawn(t *testing.T) {
+	if got := New().Screen(); got != nil {
+		t.Fatalf("nothing drawn: %q", got)
+	}
+	s := New()
+	s.Feed([]byte("╭──╮\r\n│ > hi   there │\r\n╰──╯\r\n\r\n"))
+	got := s.Screen()
+	want := []string{"╭──╮", "│ > hi   there │", "╰──╯"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("screen: %q, want %q", got, want)
 	}
 }
