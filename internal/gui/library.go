@@ -865,6 +865,9 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			// NoBackup deletes a skill's folder on skills/remove… rather
 			// than moving it to the backups, as the reader picked
 			NoBackup bool `json:"noBackup"`
+			// Delete takes one brought in from the agents out for good on
+			// skills/remove, rather than giving it back to them
+			Delete bool `json:"delete"`
 			// a skill's file saved: its place in the skill, its new text,
 			// and what it held when the page opened it
 			File, Text, Was string
@@ -982,8 +985,12 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			}
 		case "subagents/agents":
 			res, err = library.SubagentAgentsSet(in.Name, in.Agents)
+		case "subagents/agents-all":
+			res, err = library.EverySubagentAgents(in.Agents, in.On)
 		case "subagents/remove":
 			res, err = library.RemoveSubagents([]string{in.Name})
+		case "subagents/remove-all":
+			res, err = library.RemoveSubagents(in.Names)
 		case "commands/save":
 			res, err = library.SaveCommand(in.Old, in.Command)
 		case "commands/agents":
@@ -1032,7 +1039,11 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 		case "skills/agents-some":
 			res, err = library.SomeSkillsAgents(in.Names, in.Agents, in.On)
 		case "skills/remove":
-			res, err = library.RemoveSkillsHow([]string{in.Name}, !in.NoBackup)
+			if in.Delete {
+				res, err = library.DeleteSkill(in.Name, !in.NoBackup)
+			} else {
+				res, err = library.RemoveSkillsHow([]string{in.Name}, !in.NoBackup)
+			}
 		case "skills/remove-all":
 			res, err = library.RemoveSkillsHow(in.Names, !in.NoBackup)
 		case "skills/group":

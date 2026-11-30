@@ -340,6 +340,7 @@ func listPlugins(ctx context.Context, asJSON bool) error {
 // @magpie-community/middleware-think-tags), stands for; a name a plugin
 // has itself, or one no plugin has, is kept as it is.
 func installedName(name string) string {
+	name = plugin.WithoutUser(name) // as plugins.json keeps it (#8194)
 	ps := plugin.Load().Plugins
 	for _, x := range ps {
 		if plugin.Name(x.Spec) == name || x.Spec == name {
@@ -355,6 +356,7 @@ func installedName(name string) string {
 }
 
 func pluginOptions(ctx context.Context, name string, set []string) error {
+	name = plugin.WithoutUser(name)
 	var e *plugin.Entry
 	ps := plugin.Load().Plugins
 	// the one added as name exactly, else the one of that package
@@ -462,7 +464,10 @@ func pluginOptions(ctx context.Context, name string, set []string) error {
 		if err != nil {
 			return err
 		}
-		// best effort: a host that misses it reads them when it next starts
+		// a host this command started (to list the switches) is handed them
+		// here; a running magpie's host is handed them by that magpie once
+		// it sees settings.json written (plugin.KeepNoticing,
+		// plugins#1402), and a host started later reads them at its init
 		if plugin.Running() {
 			c, cancel := context.WithTimeout(ctx, 5*time.Second)
 			_ = plugin.SetProviderOptions(c)

@@ -519,6 +519,12 @@ func npmAsk(ctx context.Context, name string) (NPM, error) {
 	var weekly int
 	go func() {
 		defer wg.Done()
+		// npm's download counts are npm's own (api.npmjs.org): a registry
+		// the user named has none, and a network that allows only it
+		// warns of every request to npm (#8233), so they go unsaid
+		if _, _, official := npmBase(name); !official {
+			return
+		}
 		b, err := fetchJSON(ctx, npmDownloads+"/downloads/point/last-week/"+npmPath(name), 64<<10)
 		if err != nil {
 			return
@@ -925,6 +931,7 @@ func ownSummary(raw json.RawMessage) map[string]string {
 // Upgrade installs the newest version of one plugin: npm's, or its git
 // repository's commit now. One bun won't install says why.
 func Upgrade(ctx context.Context, name string) error {
+	name = WithoutUser(name)
 	for _, e := range Load().Plugins {
 		if (Name(e.Spec) == name || e.Spec == name) && IsGit(e.Spec) {
 			err := reinstall(ctx, e.Spec)
