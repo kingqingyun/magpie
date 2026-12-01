@@ -42,6 +42,25 @@ for a plugin with none and one switched off; Save and a confirmed Clear post
 through the real page, in all five languages, at 980px and 420px, on Chromium
 and WebKit. The API is faked.
 
+`plugin-row-narrow.test.cjs` renders Plugins › Installed with a row whose
+two "Use for …" buttons and Switch off left its words a column one
+character wide on a phone (gandli on X, 12-01), and rows with long names and
+chips. At 375, 420, 560 and 1100px, in all five languages on Chromium and
+WebKit, each row's words keep 150px, its name shows, no button runs past the
+row and the row stays a few lines tall; wide, the buttons stay beside the
+words. The API is faked; `MAGPIE_ASSETS` selects older assets to see it fail.
+
+`plugin-button-shape.test.cjs` checks that every drawn button on the Plugins
+page is the plugin pill (gandli on X, 12-01: an Installed row's Sign in was a
+square, and on a phone 44px tall, block beside Update's pill). Discover's
+cards, install box and npm registry being changed, and Installed's row to
+sign in with an update out, a row asking before a remove and an open options
+editor: each filled or ringed button is a pill no taller than 28px, each
+place has a filled one, a finger 6px above a pill on a phone reaches it, and
+the registry's Save stays on its field's line in zh. At 390px as magpie web
+and 1100px, in all five languages on Chromium and WebKit. The API is faked;
+`MAGPIE_ASSETS` selects older assets to see it fail.
+
 `settings-proxy-auth.test.cjs` checks a proxy's optional username and
 password in Settings, in fields of their own for SOCKS5/SOCKS5h, HTTP,
 HTTPS and bare host:port proxies alike, using the real page with isolated
@@ -131,6 +150,13 @@ kept across a reload (a restart or an update opens the page again; coeo91 on
 Discord). With no local network address yet, this computer's is shown, and
 the pick comes back once the address does. It runs on both engines, at 1100
 and 420 wide, in every language.
+
+`connect-model-pick.test.cjs` checks that Connect's Model is picked right in
+the example (aiandcloud on X), in the one model picker: a routing group or a
+model, the snippet following at once with the list below folded away, the
+pick kept across a reload and lit in the list once unfolded. System One's
+snippets pick among the decision models alone. No click moves the page. It
+runs on both engines, at 1100 and 420 wide, in every language.
 
 `gateway-takeover.test.cjs` checks the Gateway card's button: with an older
 magpie serving the gateway it reads "Quit magpie {v} and take over" and posts
@@ -439,6 +465,16 @@ the rest stay under the models; a plugin with no placement, or one magpie
 doesn't know, drawn as before; the note with the first block only; the top
 switch saved like any other. Chromium and WebKit, 1100 and 420 wide, every
 language.
+
+`plugin-agent-settings.test.cjs` checks the settings a plugin's agent
+declares (`agent.settings`, FremontDango's claude-split): the everyday ones
+in its Settings box in the plugin's order, the rest under Advanced, folded;
+the plugin's label and hint in the reader's language (zh-TW taking zh, the
+rest the plain words); a toggle and two short choices as segments showing
+the default, a four-way choice in the app's menu and a line of text; the
+default picked again posting nothing, each other pick posting /api/set; no
+native select, and every row fitting the sheet. Chromium and WebKit, 1100
+and 390 wide, in en, zh, zh-TW, ja and de, with the API faked.
 
 `plugin-move-overflow.test.cjs` checks a Plugins card that offers a
 built-in's accounts: the button is one word beside the name, as Install is
@@ -1642,6 +1678,17 @@ agent's names; Claude Desktop's still stand after "use", with no menu.
 One agent's own Keep says what it did, not the other agents' own skills
 still listed. One agent alone, or a write that failed beside them, gets
 no menu. All five languages, Chromium and WebKit, at 980px and 360px; the API is faked.
+
+`same-name-skill.test.cjs` has Claude Code's own aside-browser beside the
+library's aside-browser given to Codex alone (629911dw on X): with Claude
+Code picked, In your agents lists its own, "not the library's", with Use
+the library's, which posts `skills/use-library-all`, and Keep Claude
+Code's too while the library's is given to it (`skills/keep-own-all`).
+Lighting Claude Code's chip on the library's row asks first: Keep posts
+nothing and leaves the chip dark, Use the library's posts
+`skills/use-library-all` and the chip lights; Gemini CLI, with none of its
+own, is given it at once through `skills/agents`. All five languages,
+Chromium and WebKit, at 980px and 420px; the API is faked.
 
 `library-sections.test.cjs` hides the Library's tabs from Plugins ›
 Built-in (lantian_x on X): the Library row's Sections link opens a menu of
